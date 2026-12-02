@@ -177,6 +177,11 @@ void sceGnmDrawCmdSetSsharpUserData(
     GnmCommandBuffer* cmd, GnmShaderStage stage, uint32_t startuserdataslot,
     const GnmSampler* sampler
 );
+/* One 32-bit user data SGPR. */
+void sceGnmDrawCmdSetUserData(
+    GnmCommandBuffer* cmd, GnmShaderStage stage, uint32_t userdataslot,
+    uint32_t value
+);
 void sceGnmDrawCmdSetPointerUserData(
     GnmCommandBuffer* cmd, GnmShaderStage stage, uint32_t startuserdataslot,
     void* ptr

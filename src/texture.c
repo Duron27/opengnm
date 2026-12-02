@@ -150,7 +150,7 @@ GnmError sceGnmCreateTexture(GnmTexture* tex, const GnmTextureCreateInfo* ci) {
 	    .linearwidth = ci->width,
 	    .linearheight = ci->height,
 	    .lineardepth = ci->depth,
-	    .numfragsperpixel = 1 << ci->numfragments,
+	    .numfragsperpixel = ci->numfragments ? ci->numfragments : 1,
 	    .basetiledpitch = ci->pitch,
 
 	    .miplevel = 0,

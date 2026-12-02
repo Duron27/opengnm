@@ -14,7 +14,11 @@
 
 /* Firmware externs — resolved at runtime via NID stubs */
 extern int32_t sceKernelIsNeoMode(void);
-extern void* sceVideoOutGetBufferLabelAddress(int32_t videohandle);
+/* int sceVideoOutGetBufferLabelAddress(int handle, uintptr_t *out): writes the
+ * label array address through `out` and returns the label count (16) or a
+ * negative error.  It was declared as returning the address, so callers got
+ * 16 / register junk and WaitUntilSafeForRendering polled a random address. */
+extern int32_t sceVideoOutGetBufferLabelAddress(int32_t videohandle, uintptr_t* out);
 
 GnmGpuMode PS4_SYSV_ABI sceGnmGpuMode(void) {
 	static GnmGpuMode mode = GNM_GPU_BASE;
@@ -44,6 +48,8 @@ void sceGnmPlatInit(GnmPlatParams* params) {
 int32_t PS4_SYSV_ABI sceGnmPlatGetBufferLabelAddress(
     int32_t videohandle, uint64_t* outaddr
 ) {
-	*outaddr = (uint64_t)sceVideoOutGetBufferLabelAddress(videohandle);
-	return 0;
+	uintptr_t addr = 0;
+	int32_t res = sceVideoOutGetBufferLabelAddress(videohandle, &addr);
+	*outaddr = (uint64_t)addr;
+	return res < 0 ? res : 0;
 }

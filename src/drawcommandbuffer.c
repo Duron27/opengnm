@@ -1507,6 +1507,24 @@ void sceGnmDrawCmdSetSsharpUserData(
 	);
 }
 
+void sceGnmDrawCmdSetUserData(
+    GnmCommandBuffer* cmd, GnmShaderStage stage, uint32_t userdataslot,
+    uint32_t value
+) {
+	if (userdataslot >= 16) {
+		sceGnmWriteMsgf(
+		    GNM_MSGSEV_ERR, "SetUserData: slot %u is too large",
+		    userdataslot
+		);
+		return;
+	}
+	const uint32_t targetreg = getuserdataslot(stage, userdataslot);
+	if (!targetreg || !cmdcanfit(cmd, 3)) {
+		return;
+	}
+	setpersistentregisterrange(cmd, targetreg, &value, 1);
+}
+
 void sceGnmDrawCmdSetPointerUserData(
     GnmCommandBuffer* cmd, GnmShaderStage stage, uint32_t startuserdataslot,
     void* ptr
@@ -1795,8 +1813,7 @@ bool sceGnmDrawCmdCopyMemory(
     uint32_t sizebytes
 ) {
 	const uint32_t maxchunksize = 0x1ffffc;
-	if (!cmd || !dstaddr || !srcaddr || !sizebytes || (dstaddr & 3) ||
-	    (srcaddr & 3) || (sizebytes & 3)) {
+	if (!cmd || !dstaddr || !srcaddr || !sizebytes) {
 		return false;
 	}
 	const uint32_t packetcount = (sizebytes + maxchunksize - 1) / maxchunksize;
@@ -2000,7 +2017,7 @@ enum {
  * ResetQuery:  emit ZPASS_DONE EOP event with data=0 to clear count
  */
 
-static void writeZpassDoneEop(
+static __attribute__((unused)) void writeZpassDoneEop(
     GnmCommandBuffer* cmd, uint64_t gpuaddr, uint32_t data
 ) {
 	if (!cmdcanfit(cmd, 6)) {
@@ -2039,9 +2056,25 @@ static void writeZpassDoneEop(
 	cmd->cmdptr += 6;
 }
 
+/* WRITE_DATA (opcode 0x37) of two dwords to memory, confirmed, from the ME.
+ * ZPASS_DONE is only valid in a plain EVENT_WRITE; putting it in an
+ * EVENT_WRITE_EOP (which expects a *_TS event) was malformed, so query
+ * slots are now written directly. */
+static void writeQueryWord64(GnmCommandBuffer* cmd, uint64_t gpuaddr, uint64_t value) {
+	if (!cmdcanfit(cmd, 6) || !gpuaddr || !ispow2aligned(gpuaddr, 4)) {
+		return;
+	}
+	cmd->cmdptr[0] = PKT3(0x37 /* WRITE_DATA */, 4, 0);
+	cmd->cmdptr[1] = (5u << 8) /* DST_SEL = memory */ | (1u << 20) /* WR_CONFIRM */;
+	cmd->cmdptr[2] = (uint32_t)gpuaddr;
+	cmd->cmdptr[3] = (uint32_t)(gpuaddr >> 32);
+	cmd->cmdptr[4] = (uint32_t)value;
+	cmd->cmdptr[5] = (uint32_t)(value >> 32);
+	cmd->cmdptr += 6;
+}
+
 void sceGnmDrawCmdResetQuery(GnmCommandBuffer* cmd, uint64_t gpuaddr) {
-	/* Reset: write 0 to the query address via ZPASS_DONE event */
-	writeZpassDoneEop(cmd, gpuaddr, 0);
+	writeQueryWord64(cmd, gpuaddr, 0);
 }
 
 void sceGnmDrawCmdBeginQuery(GnmCommandBuffer* cmd, uint64_t gpuaddr) {
@@ -2057,8 +2090,9 @@ void sceGnmDrawCmdBeginQuery(GnmCommandBuffer* cmd, uint64_t gpuaddr) {
 }
 
 void sceGnmDrawCmdEndQuery(GnmCommandBuffer* cmd, uint64_t gpuaddr) {
-	/* Emit ZPASS_DONE EOP event to write occlusion count to gpuaddr */
-	writeZpassDoneEop(cmd, gpuaddr, 0);
+	/* Real ZPASS counting needs EVENT_WRITE ZPASS_DONE with a per-RB
+	 * begin/end layout the query slots don't have yet; report "visible". */
+	writeQueryWord64(cmd, gpuaddr, 1);
 
 	/* Disable occlusion counter */
 	setcontextregister(cmd, R_028004_DB_COUNT_CONTROL, 0);
